@@ -1,0 +1,42 @@
+# Caddy ters vekil: Cloudflare Tunnel → Caddy:80 → Valhalla:8002
+# TLS Cloudflare'de biter (Tunnel), bu yüzden burada yalnız HTTP. Basit istek sınırı: uygulama başlığı + yöntem + yol beyaz listesi.
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	# Yalnız uygulamanın gönderdiği başlık; tarayıcı/bot istekleri 403.
+	@uygulamaDegil not header X-Kalynda-Uygulama {$UYGULAMA_BASLIK}
+	respond @uygulamaDegil 403
+
+	# Yalnız gerekli Valhalla uçları (status sağlık için)
+	@izinli path /route /optimized_route /trace_route /trace_attributes /locate /height /status /sources_to_targets
+	handle @izinli {
+		# Ek güvenlik: Cloudflare Tunnel dışından gelen istek olmamalı (Caddy zaten 127.0.0.1:8080'de)
+		request_body {
+			max_size 256KB
+		}
+		reverse_proxy valhalla:8002 {
+			header_up Host {upstream_hostport}
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 25s
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+
+	log {
+		output file /data/erisim.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+		format json
+	}
+}
+
+# İstek hızı sınırı için (IP başına 60/dk) Caddy'ye `caddy-ratelimit` eklentisi gerekir (xcaddy ile derleme).
+# Varsayılan imajda yok; bunun yerine Cloudflare WAF Rate Limiting kuralı önerilir (README › Cloudflare).

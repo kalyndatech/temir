@@ -1,0 +1,17 @@
+{
+  "name": "kalynda-drive-harita3d",
+  "private": true,
+  "description": "Kalynda Drive 3D harita motoru (three.js) — esbuild ile app/assets/harita3d/motor.bundle.js'e paketlenir",
+  "scripts": {
+    "build": "esbuild src/giris.js --bundle --loader:.glb=binary --loader:.gz=binary --loader:.bin=binary --format=iife --minify --target=es2020 --outfile=../app/assets/harita3d/motor.bundle.js --legal-comments=none",
+    "dev": "esbuild src/giris.js --bundle --loader:.glb=binary --loader:.gz=binary --loader:.bin=binary --format=iife --target=es2020 --outfile=../app/assets/harita3d/motor.bundle.js --sourcemap=inline",
+    "test": "node tools/mvt-test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "^0.187.0"
+  },
+  "dependencies": {
+    "n8ao": "^2.1.0"
+  }
+}

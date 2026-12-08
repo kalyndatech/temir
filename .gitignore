@@ -1,0 +1,10 @@
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars
+worker/worker-configuration.d.ts
+karo/*.jar
+karo/*.pmtiles
+karo/data/
+sunucu/valhalla/.env
+cikti/
+sunucu/yol-karo/ham/

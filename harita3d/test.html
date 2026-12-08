@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalynda Drive 3D — deneme</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0B1030; font-family: -apple-system, Roboto, sans-serif; }
+  canvas#sahne { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  #panel { position: fixed; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 5px; max-width: 640px; z-index: 20; align-items: center; }
+  #panel button { background: #19256F; color: #fff; border: 0; border-radius: 8px; padding: 6px 8px; font-size: 12px; cursor: pointer; }
+  #panel button.aktif { background: #2F80ED; }
+  #panel label { color: #fff; font-size: 11px; background: rgba(25,37,111,.85); padding: 5px 7px; border-radius: 8px; display: flex; gap: 5px; align-items: center; }
+  #log { position: fixed; left: 10px; bottom: 28px; max-width: 50vw; max-height: 22vh; overflow: auto; color: #DDE4F5; font-size: 11px; background: rgba(11,16,48,.8); padding: 6px 8px; border-radius: 8px; white-space: pre-wrap; z-index: 20; }
+  #ref { position: fixed; right: 0; top: 0; width: 50vw; height: 100vh; border: 0; border-left: 2px solid #2F80ED; display: none; z-index: 15; background: #fff; }
+  body.ref canvas#sahne { width: 50vw; }
+  body.ref #ref { display: block; }
+</style>
+</head>
+<body>
+<canvas id="sahne"></canvas>
+<iframe id="ref" src="about:blank"></iframe>
+<div id="panel">
+  <button data-kip="arac" class="aktif">araç</button><button data-kip="yakin">yakın</button><button data-kip="uzak">uzak</button><button data-kip="rota">rota</button>
+  <button data-kip="kus">kuş</button><button data-kip="kuzey">kuzey</button><button data-kip="sinematik">sinematik</button><button data-kip="serbest">serbest</button><button data-kip="genel">genel</button><button data-kip="2d">2d</button>
+  <button id="tema">gece/gündüz</button><button id="imlec">imleç ok/araç</button><button id="gps">GPS dur/sür</button><button id="yakin">+</button><button id="uzak">−</button>
+  <button id="refBtn">liberty yan yana</button>
+  <button data-git="36.7708,28.8010,200">Dalaman merkez</button><button data-git="36.7690,28.8060,110">D555 bölünmüş</button>
+  <button data-git="36.7668,28.7997,60">döner kavşak</button><button data-git="36.8155,28.8030,120">Dalaman Köprüsü</button>
+  <button data-git="36.7545,28.9400,250">Göcek tüneli</button><button data-git="36.7920,28.8292,130">D-400 yokuş</button>
+  <label>hız <input id="hiz" type="range" min="0" max="130" value="50" style="width:90px"> <span id="hizV">50</span></label>
+  <label>saat <input id="saat" type="range" min="0" max="24" step="0.25" value="-1" style="width:90px"> <span id="saatV">cihaz</span></label>
+  <label>üst <input id="ust" type="range" min="0" max="160" value="0" style="width:60px"></label>
+  <label>alt <input id="alt" type="range" min="0" max="300" value="0" style="width:60px"></label>
+  <label>hava <select id="hava"><option value="acik">açık</option><option value="bulutlu">bulutlu</option><option value="yagmur">yağmur</option><option value="kar">kar</option><option value="sis">sis</option><option value="firtina">fırtına</option></select></label>
+</div>
+<div id="log"></div>
+<script src="../app/assets/harita3d/motor.bundle.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const log = document.getElementById('log');
+  const yaz = (s) => { log.textContent = (s + '\n' + log.textContent).slice(0, 2500); };
+  window.addEventListener('kd-ileti', (e) => { if (e.detail.t !== 'karo') yaz(JSON.stringify(e.detail)); else log.dataset.karo = `karo ${e.detail.yuklenen}/${e.detail.yuklenen + e.detail.bekleyen}`; });
+  const R = 6371000, rad = Math.PI / 180;
+  const yonHesap = (a, b) => { const y = Math.sin((b[1] - a[1]) * rad) * Math.cos(b[0] * rad); const x = Math.cos(a[0] * rad) * Math.sin(b[0] * rad) - Math.sin(a[0] * rad) * Math.cos(b[0] * rad) * Math.cos((b[1] - a[1]) * rad); return ((Math.atan2(y, x) / rad) + 360) % 360; };
+  const uzunluk = (a, b) => { const dLat = (b[0] - a[0]) * rad, dLng = (b[1] - a[1]) * rad; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+
+  // Dalaman merkez → döner kavşak → D555 → D-400 kuzey (OSM yoluna yakın kaba rota)
+  const rota = [
+    [36.7708, 28.8010], [36.7690, 28.8003], [36.7675, 28.7999], [36.7668, 28.7997], [36.7662, 28.8008], [36.7655, 28.8035],
+    [36.7650, 28.8075], [36.7648, 28.8120], [36.7645, 28.8180], [36.7643, 28.8222], [36.7650, 28.8260], [36.7670, 28.8300],
+    [36.7700, 28.8330], [36.7760, 28.8360], [36.7830, 28.8380], [36.7900, 28.8300], [36.7920, 28.8292], [36.7960, 28.8270],
+  ];
+  const manevralar = [
+    { idx: 3, tur: 'donel_sag', aci: 95, metin: 'Döner kavşaktan 2. çıkış', serit: [{ yon: 'duz', aktif: false }, { yon: 'sag', aktif: true }], gidilecek_serit: [1] },
+    { idx: 15, tur: 'hafif_sol', aci: -30, metin: 'Hafif sola', serit: [{ yon: 'sol', aktif: true }, { yon: 'duz', aktif: false }], gidilecek_serit: [0] },
+  ];
+  let gps = true, idx = 0, t = 0, hizKmh = 50, gece = false, imlecKip = 'arac';
+  // Rota gerçek yollardan türetilir (ilk yakın karo gelince): en uzun ana yol zinciri + kesişen ikinci yol (kavşak)
+  let rotaTuretildi = false;
+  const rotaTuret = (anahtar, karo, donustur) => {
+    if (rotaTuretildi) return;
+    const yol = karo.katmanlar.get('transportation'); if (!yol) return;
+    const yerel = KD._motor.yerel;
+    const siniflar = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'minor']);
+    const hatlar = [];
+    for (const oz of yol.ozellikler) if (oz.tur === 2 && siniflar.has(oz.ozellikler.class) && oz.ozellikler.brunnel !== 'tunnel') for (const c of oz.geometri) hatlar.push(c.map(q => donustur(q[0], q[1])));
+    if (hatlar.length < 2) return;
+    const uz = (h) => { let a = 0; for (let i = 1; i < h.length; i++) a += Math.hypot(h[i][0] - h[i-1][0], h[i][1] - h[i-1][1]); return a; };
+    const yakin = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 2;
+    const zincirle = (bas) => { let z = hatlar[bas].slice(); const kul = new Set([bas]); for (let tur = 0; tur < 30; tur++) { let ek = false; for (let i = 0; i < hatlar.length; i++) { if (kul.has(i)) continue; const h = hatlar[i], son = z[z.length - 1], b0 = z[0]; if (yakin(h[0], son)) z = z.concat(h.slice(1)); else if (yakin(h[h.length - 1], son)) z = z.concat(h.slice(0, -1).reverse()); else if (yakin(h[h.length - 1], b0)) z = h.slice(0, -1).concat(z); else if (yakin(h[0], b0)) z = h.slice(1).reverse().concat(z); else continue; kul.add(i); ek = true; } if (!ek) break; } return z; };
+    const sirali = hatlar.map((h, i) => [uz(h), i]).sort((a, b) => b[0] - a[0]);
+    const A = zincirle(sirali[0][1]);
+    const aci = (o, p, q) => { const a1 = Math.atan2(p[0]-o[0], -(p[1]-o[1])), a2 = Math.atan2(q[0]-p[0], -(q[1]-p[1])); let d = (a2-a1)*180/Math.PI; while (d>180) d-=360; while (d<-180) d+=360; return d; };
+    let enIyi = null;
+    for (let ai = 2; ai < A.length - 2; ai++) for (let i = 0; i < hatlar.length; i++) {
+      const h = hatlar[i]; let B = null;
+      if (yakin(h[0], A[ai])) B = h; else if (yakin(h[h.length-1], A[ai])) B = h.slice().reverse();
+      if (!B || B.length < 2) continue;
+      const a = aci(A[ai-1], A[ai], B[1]); if (Math.abs(a) < 40 || Math.abs(a) > 150) continue;
+      const Bz = (() => { const z = zincirle(i); return yakin(z[0], A[ai]) ? z : z.slice().reverse(); })();
+      const puan = Math.min(uz(A.slice(0, ai + 1)), 700) + Math.min(uz(Bz), 700);
+      if (!enIyi || puan > enIyi.puan) enIyi = { ai, B: Bz, aci: a, puan };
+    }
+    let zincir, man = [];
+    if (enIyi && uz(A.slice(0, enIyi.ai + 1)) > 150 && uz(enIyi.B) > 120) {
+      const once = A.slice(0, enIyi.ai + 1); zincir = once.concat(enIyi.B.slice(1));
+      const tur = enIyi.aci > 0 ? (enIyi.aci > 120 ? 'keskin_sag' : enIyi.aci < 50 ? 'hafif_sag' : 'sag') : (enIyi.aci < -120 ? 'keskin_sol' : enIyi.aci > -50 ? 'hafif_sol' : 'sol');
+      man.push({ idx: once.length - 1, tur, aci: Math.round(enIyi.aci), metin: tur, serit: [{ yon: 'duz', aktif: false }, { yon: tur.includes('sol') ? 'sol' : 'sag', aktif: true }], gidilecek_serit: [1] });
+    } else { zincir = A; if (uz(zincir) < 500) return; }
+    rotaTuretildi = true;
+    rota.length = 0; for (const [x, z] of zincir) rota.push(yerel.geri(x, z));
+    manevralar.length = 0; for (const m of man) manevralar.push(m);
+    idx = 0; t = 0;
+    KD.konum({ lat: rota[0][0], lng: rota[0][1], hiz_kmh: 0, yon_deg: yonHesap(rota[0], rota[1]), dogruluk_m: 5, zaman_ms: Date.now() });
+    KD.rota({ koordinatlar: rota, manevralar, varis_ms: Date.now() + 15 * 60000, genislik: 3.0 });
+    KD.hedef({ lat: rota[rota.length - 1][0], lng: rota[rota.length - 1][1], ad: 'Hedef' });
+    yaz('rota gerçek yoldan: ' + rota.length + ' nokta, ' + Math.round(uz(zincir)) + ' m' + (man.length ? ', dönüş ' + man[0].tur : ''));
+  };
+  KD.ayarla({ binalar: true, agaclar: true, dil: 'tr', birim: 'km', gece: false, ustBosluk: 0, altBosluk: 0, noktaUrl: 'https://veri.kalyndatech.com/tr/nokta/{z}/{x}/{y}.json' });
+  KD.kameraAyar({ kip: 'arac', kuzeyYukari: true, otoYukselme: true, fovTaban: 58, pusula: true });
+  KD.konum({ lat: rota[0][0], lng: rota[0][1], hiz_kmh: 0, yon_deg: yonHesap(rota[0], rota[1]), dogruluk_m: 5, zaman_ms: Date.now() });
+  KD._motor.karolar.onCozuldu = rotaTuret;
+  KD.rota({ koordinatlar: rota, manevralar, varis_ms: Date.now() + 15 * 60000, genislik: 3.0 });
+  KD.hedef({ lat: rota[rota.length - 1][0], lng: rota[rota.length - 1][1], ad: 'Hedef' });
+  KD.menzil({ km: 4.5, lat: rota[0][0], lng: rota[0][1] });
+  KD.isletmeler([{ id: 'k1', ad: 'Kalynda Ofis', tur: 'ofis', lat: 36.7720, lng: 28.8020 }, { id: 'k2', ad: 'GO4 Transfer Durağı', tur: 'transfer', lat: 36.7650, lng: 28.8075 }]);
+
+  const HAVA = {
+    acik:    { kod: 1, yagis: 0, kar: 0, sicaklik: 22, ruzgar_kmh: 8, ruzgar_yon: 270, gorus_m: 20000, bulut: 10, bulut_alcak: 0 },
+    bulutlu: { kod: 3, yagis: 0, kar: 0, sicaklik: 16, ruzgar_kmh: 15, ruzgar_yon: 300, gorus_m: 12000, bulut: 90, bulut_alcak: 60 },
+    yagmur:  { kod: 63, yagis: 4, kar: 0, sicaklik: 14, ruzgar_kmh: 25, ruzgar_yon: 240, gorus_m: 5000, bulut: 100, bulut_alcak: 90 },
+    kar:     { kod: 73, yagis: 0, kar: 2, sicaklik: -1, ruzgar_kmh: 12, ruzgar_yon: 20, gorus_m: 2500, bulut: 100, bulut_alcak: 95 },
+    sis:     { kod: 45, yagis: 0, kar: 0, sicaklik: 8, ruzgar_kmh: 3, ruzgar_yon: 0, gorus_m: 300, bulut: 60, bulut_alcak: 60 },
+    firtina: { kod: 95, yagis: 9, kar: 0, sicaklik: 18, ruzgar_kmh: 45, ruzgar_yon: 200, gorus_m: 1500, bulut: 100, bulut_alcak: 100 },
+  };
+  const havaVer = (ad) => {
+    const g = HAVA[ad];
+    const nok = [[0.15, 'kuru', 20, 1], [0.45, 'islak', 12, 61], [0.7, 'kar', -1, 71], [0.9, 'buz', -3, 66]].map(([f, yol, sicaklik, kod]) => { const p = rota[Math.min(rota.length - 1, Math.floor(rota.length * f))]; return { lat: p[0], lng: p[1], kod, yagis: kod === 61 || kod === 66 ? 2 : 0, kar: kod === 71 ? 1 : 0, sicaklik, yol, bulut: kod > 3 ? 90 : 20, gorus_m: kod === 71 ? 2000 : 9000 }; });
+    KD.hava({ guncel: g, noktalar: nok });
+    yaz('hava: ' + ad);
+  };
+  havaVer('acik');
+
+  setInterval(() => {
+    if (!gps || idx >= rota.length - 1) return;
+    t += hizKmh / 3.6;
+    while (idx < rota.length - 1 && t > uzunluk(rota[idx], rota[idx + 1])) { t -= uzunluk(rota[idx], rota[idx + 1]); idx++; }
+    if (idx >= rota.length - 1) { yaz('varış'); return; }
+    const a = rota[idx], b = rota[idx + 1], f = t / uzunluk(a, b);
+    const lat = a[0] + (b[0] - a[0]) * f, lng = a[1] + (b[1] - a[1]) * f;
+    KD.konum({ lat, lng, hiz_kmh: hizKmh, yon_deg: yonHesap(a, b), dogruluk_m: 4, zaman_ms: Date.now() });
+    const m = manevralar.find(q => q.idx > idx);
+    let man = null;
+    if (m) { let kalan = uzunluk([lat, lng], rota[idx + 1]); for (let i = idx + 1; i < m.idx; i++) kalan += uzunluk(rota[i], rota[i + 1]); man = { idx: m.idx, kalanM: Math.round(kalan) }; }
+    KD.manevra(man);
+    document.title = `KD ${log.dataset.karo || ''} ${man ? 'manevra ' + man.kalanM + ' m' : ''}`;
+    refSenk(lat, lng);
+  }, 1000);
+
+  // Liberty referansı (yan yana üstten görünüm)
+  const ref = document.getElementById('ref');
+  let refAcik = false;
+  const refSenk = (lat, lng) => { if (refAcik && ref.contentWindow) ref.contentWindow.postMessage({ lat, lng, zoom: 16.5 }, '*'); };
+  document.getElementById('refBtn').onclick = () => { refAcik = !refAcik; document.body.classList.toggle('ref', refAcik); if (refAcik && ref.src.endsWith('blank')) ref.src = 'ref-liberty.html'; window.dispatchEvent(new Event('resize')); const g = KD._motor.yerel?.geri(KD._motor.arac.poz.x, KD._motor.arac.poz.z); if (g) setTimeout(() => refSenk(g[0], g[1]), 800); };
+
+  const kipGoster = (kip) => document.querySelectorAll('#panel [data-kip]').forEach(x => x.classList.toggle('aktif', x.dataset.kip === kip));
+  document.querySelectorAll('#panel [data-kip]').forEach(b => b.onclick = () => { KD.kamera(b.dataset.kip); kipGoster(b.dataset.kip); });
+  window.addEventListener('kd-ileti', (e) => { if (e.detail.t === 'kamera') kipGoster(e.detail.kip); });
+  document.getElementById('tema').onclick = () => { gece = !gece; KD.tema(gece); };
+  document.getElementById('imlec').onclick = () => { imlecKip = imlecKip === 'arac' ? 'ok' : 'arac'; KD.imlec(imlecKip); yaz('imleç: ' + imlecKip); };
+  document.getElementById('gps').onclick = () => { gps = !gps; yaz('GPS ' + (gps ? 'sürüyor' : 'durdu')); };
+  document.getElementById('yakin').onclick = () => KD.yakinlastir(1);
+  document.getElementById('uzak').onclick = () => KD.yakinlastir(-1);
+  document.getElementById('hiz').oninput = (e) => { hizKmh = +e.target.value; document.getElementById('hizV').textContent = hizKmh; };
+  document.getElementById('ust').oninput = (e) => KD.ayarla({ ustBosluk: +e.target.value });
+  document.getElementById('alt').oninput = (e) => KD.ayarla({ altBosluk: +e.target.value });
+  document.getElementById('hava').onchange = (e) => havaVer(e.target.value);
+  document.getElementById('saat').oninput = (e) => {
+    const v = +e.target.value;
+    if (v < 0) { KD.ayarla({ saat_ms: null }); document.getElementById('saatV').textContent = 'cihaz'; return; }
+    const d = new Date(); d.setUTCHours(Math.floor(v) - 3, Math.round((v % 1) * 60), 0, 0); // TR saati (UTC+3)
+    KD.ayarla({ saat_ms: d.getTime(), temaOto: true }); document.getElementById('saatV').textContent = v.toFixed(2);
+  };
+  document.querySelectorAll('#panel [data-git]').forEach(b => b.onclick = () => {
+    const [lat, lng, yon] = b.dataset.git.split(',').map(Number);
+    gps = false;
+    KD.konum({ lat, lng, hiz_kmh: 40, yon_deg: yon, dogruluk_m: 4, zaman_ms: Date.now() });
+    refSenk(lat, lng);
+    yaz('ışınlandı: ' + b.textContent);
+  });
+  window.KDtest = { git(lat, lng, yon) { gps = false; KD.konum({ lat, lng, hiz_kmh: 40, yon_deg: yon, dogruluk_m: 4, zaman_ms: Date.now() }); refSenk(lat, lng); }, surdur() { gps = true; }, hava: havaVer, get rota() { return rota; } };
+});
+</script>
+</body>
+</html>

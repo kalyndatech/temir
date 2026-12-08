@@ -1,0 +1,2 @@
+# Haftalık (Pazar 04:00) — Valhalla sunucusunda ya da Serkan Mac
+0 4 * * 0 /bin/bash $HOME/kalynda-drive/sunucu/osm-noktalar/cikar.sh >> /var/log/osm-noktalar.log 2>&1

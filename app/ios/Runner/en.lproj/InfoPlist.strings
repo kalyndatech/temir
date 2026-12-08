@@ -1,0 +1,11 @@
+/* İzin metinleri (7 Ara 2026) — Info.plist ile aynı anahtarlar */
+"CFBundleDisplayName" = "Temir";
+"NSLocationWhenInUseUsageDescription" = "Temir uses your location for navigation, the speedometer, fuel/charge range and the station location of receipts.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Location is also used in the background so voice guidance and trip recording continue while the screen is off or another app is in front. Location is processed only on the device; a trip summary is synced to your account only if you choose.";
+"NSLocationAlwaysUsageDescription" = "Location is needed in the background for voice guidance and trip recording.";
+"NSCameraUsageDescription" = "The camera is used to read fuel receipts (OCR) and to record dash cam video.";
+"NSMicrophoneUsageDescription" = "The microphone is used to record sound with dash cam videos and for voice commands.";
+"NSSpeechRecognitionUsageDescription" = "Voice commands (\"go home\", \"nearest station\") are processed on the device with speech recognition.";
+"NSPhotoLibraryUsageDescription" = "The photo library is accessed to pick a receipt photo from your gallery.";
+"NSPhotoLibraryAddUsageDescription" = "To save dash cam recordings to your photo library.";
+"NSMotionUsageDescription" = "Motion data is used to detect sudden braking (dash cam auto-lock).";

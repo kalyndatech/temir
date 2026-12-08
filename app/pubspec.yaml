@@ -1,0 +1,75 @@
+name: kalynda_drive
+description: "Temir (eski adı Navigation 3D / Kalynda Drive) — 3D navigasyon, yakıt/şarj takibi, hava ve yol durumu, dash cam."
+publish_to: 'none'
+version: 1.0.0+27
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.4.0
+  shared_preferences: ^2.5.0
+  intl: ^0.20.2
+  crypto: ^3.0.6
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  package_info_plus: ^8.0.2
+  device_info_plus: ^11.0.0
+  url_launcher: ^6.3.2
+  share_plus: ^10.1.4
+  # 3D harita motoru (assets/harita3d, three.js gömülü) için WebView köprüsü
+  webview_flutter: ^4.10.0
+  # 2D harita
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  # Konum
+  geolocator: ^14.0.0
+  permission_handler: ^12.0.0
+  # Yerel veritabanı (araçlar, navigasyon kayıtları, fişler, istatistik)
+  sqflite: ^2.4.2
+  # Sesli yönlendirme + sesli komut (cihaz üstü)
+  flutter_tts: ^4.2.0
+  speech_to_text: ^7.0.0
+  # Dash cam + fiş fotoğrafı
+  camera: ^0.11.0
+  image_picker: ^1.2.4
+  video_player: ^2.9.2
+  # Hesap: Apple + Google ile giriş (zorunlu kapı standardı)
+  sign_in_with_apple: ^8.2.0
+  google_sign_in: ^7.2.0
+  flutter_secure_storage: ^10.0.0
+  # İstatistik grafikleri
+  fl_chart: ^1.0.0
+  wakelock_plus: ^1.2.8
+  vector_map_tiles: ^8.0.0
+  tflite_flutter: ^0.12.1
+  # Çevrimdışı nöral ses (lib/ses/noral_ses.dart): Piper/VITS sentezi, WAV çalma, ses odağı, model arşivini açma
+  sherpa_onnx: ^2.0.3
+  just_audio: ^0.10.6
+  audio_session: ^0.2.4
+  archive: ^4.7.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/harita3d/
+    - assets/veri/
+    - assets/ses/
+    # hazır insan sesi klipleri (alt klasörler ayrı yazılmalı)
+    - assets/ses/klip/tr/
+    - assets/ses/klip/en/
+    - assets/ses/klip/de/
+    - assets/ses/klip/ru/
+    - assets/ses/klip/nl/
+    - assets/model/
+    - assets/marka/

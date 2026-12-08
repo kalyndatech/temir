@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalynda Drive — MapLibre deneme</title>
+<link rel="stylesheet" href="../app/assets/harita3d/maplibre-gl.css">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0B1030; font-family: -apple-system, Roboto, sans-serif; }
+  canvas#sahne { display: none; }
+  #panel { position: fixed; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 560px; z-index: 20; align-items: center; }
+  #panel button { background: #19256F; color: #fff; border: 0; border-radius: 8px; padding: 7px 9px; font-size: 12px; cursor: pointer; }
+  #panel button.aktif { background: #2F80ED; }
+  #panel label { color: #fff; font-size: 12px; background: rgba(25,37,111,.85); padding: 6px 8px; border-radius: 8px; display: flex; gap: 6px; align-items: center; }
+  #log { position: fixed; left: 10px; bottom: 30px; max-width: 55vw; max-height: 26vh; overflow: auto; color: #DDE4F5; font-size: 11px; background: rgba(11,16,48,.8); padding: 6px 8px; border-radius: 8px; white-space: pre-wrap; z-index: 20; }
+</style>
+</head>
+<body>
+<canvas id="sahne"></canvas>
+<div id="panel">
+  <button data-kip="arac" class="aktif">araç</button><button data-kip="rota">rota</button><button data-kip="kus">kuş</button>
+  <button data-kip="kuzey">kuzey</button><button data-kip="serbest">serbest</button><button data-kip="genel">genel</button><button data-kip="2d">2d</button>
+  <button id="tema">gece/gündüz</button><button id="hava">hava</button><button id="imlec">imleç</button>
+  <button id="gps">GPS dur/sür</button><button id="yakin">+</button><button id="uzak">−</button>
+  <button data-git="36.7668,28.7997,60">döner kavşak</button><button data-git="36.8155,28.8030,120">Dalaman Köprüsü</button>
+  <button data-git="36.7545,28.9400,250">Göcek yolu (D-400)</button><button data-git="36.7920,28.8292,130">D-400 yokuş</button>
+  <label>hız <input id="hiz" type="range" min="0" max="130" value="50" style="width:110px"> <span id="hizV">50</span></label>
+  <label>üst <input id="ust" type="range" min="0" max="160" value="0" style="width:70px"></label>
+  <label>alt <input id="alt" type="range" min="0" max="300" value="0" style="width:70px"></label>
+</div>
+<div id="log"></div>
+<script src="../app/assets/harita3d/motor.bundle.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const log = document.getElementById('log');
+  const yaz = (s) => { log.textContent = (s + '\n' + log.textContent).slice(0, 2500); };
+  window.addEventListener('kd-ileti', (e) => yaz(JSON.stringify(e.detail)));
+  const R = 6371000, rad = Math.PI / 180;
+  const yonHesap = (a, b) => { const y = Math.sin((b[1] - a[1]) * rad) * Math.cos(b[0] * rad); const x = Math.cos(a[0] * rad) * Math.sin(b[0] * rad) - Math.sin(a[0] * rad) * Math.cos(b[0] * rad) * Math.cos((b[1] - a[1]) * rad); return ((Math.atan2(y, x) / rad) + 360) % 360; };
+  const uzunluk = (a, b) => { const dLat = (b[0] - a[0]) * rad, dLng = (b[1] - a[1]) * rad; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+
+  // Dalaman merkez → D-400 (Dalaman–Ortaca) yönünde örnek rota (OSM yol geometrisine yakın kaba noktalar)
+  let rota = [
+    [36.7708, 28.8010], [36.7690, 28.8003], [36.7675, 28.7999], [36.7668, 28.7997], [36.7662, 28.8008], [36.7655, 28.8035],
+    [36.7650, 28.8075], [36.7648, 28.8120], [36.7645, 28.8180], [36.7643, 28.8222], [36.7650, 28.8260], [36.7670, 28.8300],
+    [36.7700, 28.8330], [36.7760, 28.8360], [36.7830, 28.8380], [36.7900, 28.8300], [36.7920, 28.8292], [36.7960, 28.8270],
+  ];
+  const manevralar = [
+    { idx: 3, tur: 'donel_sag', aci: 95, metin: 'Döner kavşaktan 2. çıkış', serit: [{ yon: 'duz', aktif: false }, { yon: 'sag', aktif: true }], gidilecek_serit: [1] },
+    { idx: 15, tur: 'hafif_sol', aci: -30, metin: 'Hafif sola', serit: [{ yon: 'sol', aktif: true }, { yon: 'duz', aktif: false }], gidilecek_serit: [0] },
+  ];
+  let gps = true, idx = 0, t = 0, hizKmh = 50, gece = false, havaIdx = 0, imlecKip = 'arac';
+
+  KD.ayarla({ dil: 'tr', gece: false, ustBosluk: 0, altBosluk: 0, noktaUrl: 'https://veri.kalyndatech.com/tr/nokta/{z}/{x}/{y}.json' });
+  KD.kameraAyar({ kip: 'arac', kuzeyYukari: true, fovTaban: 58 });
+  KD.konum({ lat: rota[0][0], lng: rota[0][1], hiz_kmh: 0, yon_deg: yonHesap(rota[0], rota[1]), dogruluk_m: 5, zaman_ms: Date.now() });
+  KD.rota({ koordinatlar: rota, manevralar, varis_ms: Date.now() + 15 * 60000 });
+  KD.hedef({ lat: rota[rota.length - 1][0], lng: rota[rota.length - 1][1], ad: 'Hedef' });
+  KD.menzil({ km: 4.5, lat: rota[0][0], lng: rota[0][1] });
+  KD.isletmeler([{ id: 'k1', ad: 'Kalynda Ofis', tur: 'ofis', lat: 36.7720, lng: 28.8020 }, { id: 'k2', ad: 'GO4 Transfer Durağı', tur: 'transfer', lat: 36.7650, lng: 28.8075 }]);
+
+  const havaSenaryolari = [
+    { ad: 'açık', guncel: { kod: 1, yagis: 0, kar: 0, sicaklik: 22 } },
+    { ad: 'yağmur', guncel: { kod: 63, yagis: 4, kar: 0, sicaklik: 14 } },
+    { ad: 'kar', guncel: { kod: 73, yagis: 0, kar: 2, sicaklik: -1 } },
+    { ad: 'sis', guncel: { kod: 45, yagis: 0, kar: 0, sicaklik: 8 } },
+  ];
+  const havaVer = () => {
+    const s = havaSenaryolari[havaIdx];
+    KD.hava({ guncel: s.guncel, noktalar: [[0.15, 'kuru', 20], [0.45, 'islak', 12], [0.7, 'kar', -1], [0.9, 'buz', -3]].map(([f, yol, sicaklik]) => { const p = rota[Math.min(rota.length - 1, Math.floor(rota.length * f))]; return { lat: p[0], lng: p[1], kod: 1, yagis: 0, kar: 0, sicaklik, yol }; }) });
+    yaz('hava: ' + s.ad);
+  };
+  havaVer();
+
+  setInterval(() => {
+    if (!gps || idx >= rota.length - 1) return;
+    t += hizKmh / 3.6;
+    while (idx < rota.length - 1 && t > uzunluk(rota[idx], rota[idx + 1])) { t -= uzunluk(rota[idx], rota[idx + 1]); idx++; }
+    if (idx >= rota.length - 1) { yaz('varış'); return; }
+    const a = rota[idx], b = rota[idx + 1], f = t / uzunluk(a, b);
+    const lat = a[0] + (b[0] - a[0]) * f, lng = a[1] + (b[1] - a[1]) * f;
+    KD.konum({ lat, lng, hiz_kmh: hizKmh, yon_deg: yonHesap(a, b), dogruluk_m: 4, zaman_ms: Date.now() });
+    const m = manevralar.find(q => q.idx > idx);
+    let man = null;
+    if (m) { let kalan = uzunluk([lat, lng], rota[idx + 1]); for (let i = idx + 1; i < m.idx; i++) kalan += uzunluk(rota[i], rota[i + 1]); man = { idx: m.idx, kalanM: Math.round(kalan) }; }
+    KD.manevra(man);
+    document.title = `KD ${man ? 'manevra ' + man.kalanM + ' m' : ''}`;
+  }, 1000);
+
+  const kipGoster = (kip) => document.querySelectorAll('#panel [data-kip]').forEach(x => x.classList.toggle('aktif', x.dataset.kip === kip));
+  document.querySelectorAll('#panel [data-kip]').forEach(b => b.onclick = () => { KD.kamera(b.dataset.kip); kipGoster(b.dataset.kip); });
+  window.addEventListener('kd-ileti', (e) => { if (e.detail.t === 'kamera') kipGoster(e.detail.kip); });
+  document.getElementById('tema').onclick = () => { gece = !gece; KD.tema(gece); };
+  document.getElementById('hava').onclick = () => { havaIdx = (havaIdx + 1) % havaSenaryolari.length; havaVer(); };
+  document.getElementById('imlec').onclick = () => { imlecKip = imlecKip === 'arac' ? 'ok' : 'arac'; KD.imlec(imlecKip); yaz('imleç: ' + imlecKip); };
+  document.getElementById('gps').onclick = () => { gps = !gps; yaz('GPS ' + (gps ? 'sürüyor' : 'durdu')); };
+  document.getElementById('yakin').onclick = () => KD.yakinlastir(1);
+  document.getElementById('uzak').onclick = () => KD.yakinlastir(-1);
+  document.getElementById('hiz').oninput = (e) => { hizKmh = +e.target.value; document.getElementById('hizV').textContent = hizKmh; };
+  document.getElementById('ust').oninput = (e) => KD.ayarla({ ustBosluk: +e.target.value });
+  document.getElementById('alt').oninput = (e) => KD.ayarla({ altBosluk: +e.target.value });
+  // Belirli yere ışınla (GPS durur): lat,lng,yön
+  document.querySelectorAll('#panel [data-git]').forEach(b => b.onclick = () => {
+    const [lat, lng, yon] = b.dataset.git.split(',').map(Number);
+    gps = false;
+    KD.konum({ lat, lng, hiz_kmh: 40, yon_deg: yon, dogruluk_m: 4, zaman_ms: Date.now() });
+    yaz('ışınlandı: ' + b.textContent);
+  });
+  window.KDtest = { git(lat, lng, yon) { gps = false; KD.konum({ lat, lng, hiz_kmh: 40, yon_deg: yon, dogruluk_m: 4, zaman_ms: Date.now() }); }, surdur() { gps = true; } };
+});
+</script>
+</body>
+</html>

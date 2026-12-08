@@ -1,0 +1,11 @@
+/* İzin metinleri (7 Ara 2026) — Info.plist ile aynı anahtarlar */
+"CFBundleDisplayName" = "Temir";
+"NSLocationWhenInUseUsageDescription" = "Temir konumunuzu navigasyon, hız göstergesi, yakıt/şarj menzili ve fişlerin istasyon konumu için kullanır.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Ekran kapalıyken veya başka uygulama öndeyken sesli yönlendirmenin ve yolculuk kaydının sürmesi için konuma arka planda da erişilir. Konum yalnız cihazda işlenir; yolculuk özeti hesabınıza isteğinizle eşitlenir.";
+"NSLocationAlwaysUsageDescription" = "Arka planda sesli yönlendirme ve yolculuk kaydı için konum gerekir.";
+"NSCameraUsageDescription" = "Kamera, yakıt fişlerini okumak (OCR) ve dash cam kaydı için kullanılır.";
+"NSMicrophoneUsageDescription" = "Mikrofon, dash cam videolarına ses kaydetmek ve sesli komutlar için kullanılır.";
+"NSSpeechRecognitionUsageDescription" = "Sesli komutlar (\"eve git\", \"en yakın istasyon\") konuşma tanıma ile cihazda işlenir.";
+"NSPhotoLibraryUsageDescription" = "Galeriden fiş fotoğrafı seçmek için fotoğraf kütüphanesine erişilir.";
+"NSPhotoLibraryAddUsageDescription" = "Dash cam kayıtlarını fotoğraf kütüphanesine kaydetmek için.";
+"NSMotionUsageDescription" = "Ani yavaşlama algılama (dash cam otomatik kilit) için hareket verisi kullanılır.";

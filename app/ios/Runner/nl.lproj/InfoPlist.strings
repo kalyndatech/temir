@@ -1,0 +1,11 @@
+/* İzin metinleri (7 Ara 2026) — Info.plist ile aynı anahtarlar */
+"CFBundleDisplayName" = "Temir";
+"NSLocationWhenInUseUsageDescription" = "Temir gebruikt uw locatie voor navigatie, de snelheidsmeter, het brandstof-/laadbereik en de tankstationlocatie van bonnen.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "De locatie wordt ook op de achtergrond gebruikt, zodat gesproken navigatie en ritregistratie doorgaan als het scherm uit is of een andere app op de voorgrond staat. De locatie wordt alleen op het apparaat verwerkt; een ritoverzicht wordt alleen op uw verzoek met uw account gesynchroniseerd.";
+"NSLocationAlwaysUsageDescription" = "Locatie op de achtergrond is nodig voor gesproken navigatie en ritregistratie.";
+"NSCameraUsageDescription" = "De camera wordt gebruikt om tankbonnen te lezen (OCR) en voor dashcamopnamen.";
+"NSMicrophoneUsageDescription" = "De microfoon wordt gebruikt voor geluid bij dashcamvideo's en voor spraakopdrachten.";
+"NSSpeechRecognitionUsageDescription" = "Spraakopdrachten (\"naar huis\", \"dichtstbijzijnde tankstation\") worden op het apparaat verwerkt met spraakherkenning.";
+"NSPhotoLibraryUsageDescription" = "De fotobibliotheek wordt geopend om een bonfoto uit de galerij te kiezen.";
+"NSPhotoLibraryAddUsageDescription" = "Om dashcamopnamen in de fotobibliotheek op te slaan.";
+"NSMotionUsageDescription" = "Bewegingsgegevens worden gebruikt om plotseling remmen te detecteren (automatische dashcamvergrendeling).";

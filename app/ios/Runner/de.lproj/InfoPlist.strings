@@ -1,0 +1,11 @@
+/* İzin metinleri (7 Ara 2026) — Info.plist ile aynı anahtarlar */
+"CFBundleDisplayName" = "Temir";
+"NSLocationWhenInUseUsageDescription" = "Temir verwendet Ihren Standort für die Navigation, den Tacho, die Kraftstoff-/Ladereichweite und den Tankstellenort von Belegen.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Der Standort wird auch im Hintergrund verwendet, damit Sprachnavigation und Fahrtaufzeichnung weiterlaufen, wenn der Bildschirm aus ist oder eine andere App im Vordergrund steht. Der Standort wird nur auf dem Gerät verarbeitet; eine Fahrtzusammenfassung wird nur auf Ihren Wunsch mit Ihrem Konto synchronisiert.";
+"NSLocationAlwaysUsageDescription" = "Der Standort wird im Hintergrund für Sprachnavigation und Fahrtaufzeichnung benötigt.";
+"NSCameraUsageDescription" = "Die Kamera wird zum Lesen von Tankbelegen (OCR) und für Dashcam-Aufnahmen verwendet.";
+"NSMicrophoneUsageDescription" = "Das Mikrofon wird für den Ton von Dashcam-Videos und für Sprachbefehle verwendet.";
+"NSSpeechRecognitionUsageDescription" = "Sprachbefehle (\"nach Hause\", \"nächste Tankstelle\") werden mit Spracherkennung auf dem Gerät verarbeitet.";
+"NSPhotoLibraryUsageDescription" = "Auf die Fotomediathek wird zugegriffen, um ein Belegfoto aus der Galerie auszuwählen.";
+"NSPhotoLibraryAddUsageDescription" = "Um Dashcam-Aufnahmen in der Fotomediathek zu speichern.";
+"NSMotionUsageDescription" = "Bewegungsdaten werden zur Erkennung starker Bremsungen (automatische Dashcam-Sperre) verwendet.";

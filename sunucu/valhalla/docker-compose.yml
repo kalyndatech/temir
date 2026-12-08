@@ -1,0 +1,67 @@
+# Kalynda Drive rota sunucusu — Valhalla (OSM Türkiye) + Caddy (TLS/sınır) + Cloudflare Tunnel (rota.kalyndatech.com)
+# ÇALIŞTIRMA BU DEPODAN YAPILMAZ; Hetzner VPS'te `./kurulum.sh` sonrası `docker compose up -d`.
+#
+# Imaj: ghcr.io/gis-ops/docker-valhalla (karo üretimini kendisi yapar; custom_files/ altındaki .pbf'leri okur).
+# Alternatif: ghcr.io/valhalla/valhalla:latest (yalnız motor; karo üretimi elle — bkz. README).
+
+services:
+  valhalla:
+    image: ghcr.io/gis-ops/docker-valhalla:latest
+    container_name: valhalla
+    restart: unless-stopped
+    volumes:
+      - ./custom_files:/custom_files
+    environment:
+      # İlk açılışta PBF yoksa indirir (kurulum.sh zaten indirir; burası yedek)
+      - tile_urls=https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+      - serve_tiles=True
+      - use_tiles_ignore_pbf=True        # karo hazırsa PBF yeniden işlenmez
+      - build_elevation=True             # yükseklik verisi (tüketim modeli eğim için kullanır)
+      - build_admins=True
+      - build_time_zones=True
+      - build_tar=True
+      - force_rebuild=False
+      - server_threads=2                 # CX22: 2 vCPU
+      - update_existing_config=True
+    expose:
+      - "8002"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8002/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 3200m
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    depends_on:
+      - valhalla
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      # Uygulama başlığı: X-Kalynda-Uygulama: kalynda-drive — Caddyfile'da zorunlu; farklı değer 403
+      - UYGULAMA_BASLIK=${UYGULAMA_BASLIK:-kalynda-drive}
+    ports:
+      - "127.0.0.1:8080:80"              # yalnız yerel; dışarıya Cloudflare Tunnel çıkar
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    depends_on:
+      - caddy
+    command: tunnel --no-autoupdate run
+    environment:
+      # Zero Trust › Networks › Tunnels › "kalynda-drive-rota" oluşturulurken verilen jeton (.env dosyasına yaz; commit'leme)
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+
+volumes:
+  caddy_data:
+  caddy_config:
