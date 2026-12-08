@@ -226,9 +226,17 @@ export class Arac {
       if (t.on) t.o.rotation.y = -this.direksiyon;
     }
     // arazi: yükseklik ve eğim
-    const y = this.yuk(this.goruntuPoz.x, this.goruntuPoz.z) + (this.yolFark || 0);   // yolFark: yol yüzeyi − arazi (motor.konum)
-    this.goruntuPoz.y += (y - this.goruntuPoz.y) * (1 - Math.exp(-dt * 6));
+    let y = this.yuk(this.goruntuPoz.x, this.goruntuPoz.z) + (this.yolFark || 0);   // yolFark: yol yüzeyi − arazi (motor.konum)
+    // KURAL (8 Ara, Serkan "araç yolun içine çöktü"): rampa ve köprüde yükseklik GPS anındaki farktan değil, aracın HER KAREDE
+    // bulunduğu rota noktasının yol yüzeyinden okunur (GPS aralarında araç 12 m ilerliyor, %6 rampada 0,7 m geride kalıp gömülüyordu)
+    let yuzeyde = false;
+    if (iz && Number.isFinite(iz[3])) { const ry = iz[3] - 0.1, ty = this.yuk(this.goruntuPoz.x, this.goruntuPoz.z); if (ry - ty > 0.4) { y = ry; yuzeyde = true; } else if (this.yolFark > 0.4 && ry - ty <= 0.4) y = ty; }
+    this.goruntuPoz.y += (y - this.goruntuPoz.y) * (1 - Math.exp(-dt * (yuzeyde ? 20 : 6)));
     let egimH = this.egimHedef;
+    if (egimH == null && yuzeyde && this.izle && this.sGor != null) {   // rampada burun rotanın eğimini alır (arazi düz olsa da)
+      const on = this.izle(this.sGor + 8), ar = this.izle(this.sGor - 8);
+      if (on && ar && Number.isFinite(on[3]) && Number.isFinite(ar[3])) egimH = Math.atan2(on[3] - ar[3], 16);
+    }
     if (egimH == null) {
       const sx = Math.sin(this.goruntuYon) * 8, sz = -Math.cos(this.goruntuYon) * 8;
       egimH = Math.atan2(this.yuk(this.goruntuPoz.x + sx, this.goruntuPoz.z + sz) - this.yuk(this.goruntuPoz.x - sx, this.goruntuPoz.z - sz), 16);

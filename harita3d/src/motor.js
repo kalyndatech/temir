@@ -117,7 +117,7 @@ export class Motor {
   _kaliteUygula(k, neden) {
     if (!k) return;
     this.kalite = k;
-    this.renderer.setPixelRatio(Math.min(k.pixelRatioMax, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(this.pilTasarruf ? 1.25 : k.pixelRatioMax, window.devicePixelRatio || 1));
     this.renderer.shadowMap.enabled = k.golge;
     this.hava.golge(k.golge, k.golgeHarita);
     this._bloomIzin = k.bloom;
@@ -221,7 +221,12 @@ export class Motor {
     if (s.binaKose !== undefined) { const k = Math.max(0, Math.min(5, +s.binaKose || 0)); if (k !== binaAyar.kose) { binaAyar.kose = k; this.karolar?.hepsiniBosalt(); if (this._sonX != null) this.karolar?.guncelle(this._sonX, this._sonZ, true); } }
     if (s.bulut3d !== undefined) this.bulut3d = !!s.bulut3d;
     if (s.radar !== undefined) this.radar.ayarla(s.radar);
-    if (s.pilTasarruf !== undefined) this.pilTasarruf = !!s.pilTasarruf;
+    // pil tasarrufu: kare tavanı 20 (dokunurken 30), piksel oranı en çok 1,25 (3x ekranda ~%80 daha az piksel), parlama/AO kapalı
+    if (s.pilTasarruf !== undefined && !!s.pilTasarruf !== !!this.pilTasarruf) {
+      this.pilTasarruf = !!s.pilTasarruf;
+      this.renderer.setPixelRatio(Math.min(this.pilTasarruf ? 1.25 : this.kalite.pixelRatioMax, window.devicePixelRatio || 1));
+      this._boyut();
+    }
     if (s.havaEfekt !== undefined) { this.havaKapali = !s.havaEfekt; this.havaAyarla(this._sonHava || { noktalar: [], guncel: null }); }
     if (s.zeminCizim !== undefined) ZC.acik = !!s.zeminCizim;   // deneme: karolar kurulmadan önce verilmeli
     if (s.uydu !== undefined && this.arazi) { this.arazi.uyduAyarla(!!s.uydu, s.uyduUrl); this.karolar?.zeminGoster(!s.uydu); this.pusula?.uyduAtif?.(!!s.uydu); }
@@ -448,7 +453,10 @@ export class Motor {
     const derinBosta = bosta && !(this.rota?.noktalar?.length) && (this.havaKapali || this.hava.tur === 'acik' || this.hava.tur === 'bulutlu') && !this.gokyuzu?.simsek
       && performance.now() - (this.kamera.sonDokunma || 0) > 10000;
     this._bosta = bosta;
-    const aralik = 1000 / (derinBosta ? 5 : bosta ? 10 : this.pilTasarruf ? 20 : (this.fpsTavan || 60));
+    // 8 Ara (Serkan "daha iyi pil optimizasyonu"): sürüşte araç takip kamerası 30 kare/sn'de akıcıdır (konum ara değerlenir);
+    // 60'a yalnız ekrana dokunulurken (kaydırma/yakınlaştırma) ve serbest/sinematik kamerada çıkılır → GPU yükü yarıya iner.
+    const etkilesim = performance.now() - (this.kamera.sonDokunma || 0) < 3000 || this.kamera.kip === 'sinematik' || this.kamera.kip === 'helikopter' || this.kamera.kip === 'serbest';
+    const aralik = 1000 / (derinBosta ? 5 : bosta ? 10 : this.pilTasarruf ? (etkilesim ? 30 : 20) : etkilesim ? (this.fpsTavan || 60) : Math.min(30, this.fpsTavan || 60));
     if (t - this.sonKare < aralik - 1) return;
     if (aralik > 1000 / 30 + 1) this._kisitliKare = (this._kisitliKare || 0) + 1;   // bilerek kısılmış kare (boşta/pil) — oto kalite bunu yavaşlık saymaz
     // Başarım ölçümü (telefon hız çalışması, 1 Ara 2026): 5 sn'de bir kare hızı, kare süresi, karo inşa süresi → konsol (logcat)
@@ -498,14 +506,14 @@ export class Motor {
     // pil/hız: gölge haritası iki karede bir yenilenir (binalar sabit; araç gölgesi en çok 1 kare gecikir, gözle ayırt edilmez)
     // boşta (araç ve kamera duruyor) gölgeler değişmez: saniyede bir yenilenir (güneş yavaş döner); sürüşte iki karede bir
     this._golgeNo = (this._golgeNo || 0) + 1;
-    this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this._bosta ? this._golgeNo % 10 === 0 : this._golgeNo % 3 === 0;   // 7 Ara pil: sürüşte 3 karede bir (60 kare/sn'de 50 ms, gözle fark yok)
+    this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this._bosta ? this._golgeNo % 10 === 0 : this._golgeNo % (this.pilTasarruf ? 6 : 3) === 0;   // 7 Ara pil: sürüşte 3 karede bir (60 kare/sn'de 50 ms, gözle fark yok)
     if (this.efekt) {
       if (this._efektKamera !== this.kamera.aktif) { this._efektKamera = this.kamera.aktif; this._renderPass.camera = this.kamera.aktif; if (this._ao) this._ao.camera = this.kamera.aktif; }
       { // harita parçaları kurulurken AO kapalı (kare süresini yükleme işine bırakır; yükleme 10× uzuyordu), kuyruk boşalınca açılır
         const yukleniyor = (this.karolar?.kuyruk?.length ?? 0) + (this.karolar?.bekleyen?.size ?? 0) > 4;
-        const ao = !!(this._ao && this._aoIzin && !yukleniyor); this._ao && (this._ao.enabled = ao); this._renderPass.enabled = !ao; }
+        const ao = !!(this._ao && this._aoIzin && !yukleniyor && !this.pilTasarruf); this._ao && (this._ao.enabled = ao); this._renderPass.enabled = !ao; }
       // gece parlama güçlü (lambalar, pencereler, farlar), gündüz ılımlı (güneş parıltısı, su, cam)
-      this._bloom.enabled = this.gece && this._bloomIzin !== false; this._bloom.strength = 0.35; this._bloom.threshold = 0.85;   // 1 Ara: gece paleti aydınlandı, güçlü parlama beyaz etiketleri lekeliyordu   // gündüz parlama kapalı: three 0.187'de parlak gökyüzü tüm kareyi pusluyordu
+      this._bloom.enabled = this.gece && this._bloomIzin !== false && !this.pilTasarruf; this._bloom.strength = 0.35; this._bloom.threshold = 0.85;   // 1 Ara: gece paleti aydınlandı, güçlü parlama beyaz etiketleri lekeliyordu   // gündüz parlama kapalı: three 0.187'de parlak gökyüzü tüm kareyi pusluyordu
       this.composer.render(dt);
     } else this.renderer.render(this.sahne, this.kamera.aktif);
     const km = performance.now() - k0;

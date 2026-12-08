@@ -53,6 +53,7 @@ dependencies:
   just_audio: ^0.10.6
   audio_session: ^0.2.4
   archive: ^4.7.1
+  battery_plus: ^7.1.2
 
 dev_dependencies:
   flutter_test:

@@ -722,7 +722,11 @@ export class Rota {
     const a = nokta(Math.max(0, ss - 3.5)), b = nokta(ss), c = nokta(Math.min(sT, ss + 3.5));
     let dx = c[0] - a[0], dz = c[1] - a[1];
     if (Math.hypot(dx, dz) < 0.2) return null;
-    return [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4, Math.atan2(dx, -dz)];
+    // 4. öğe: rotanın bu noktadaki yol yüzeyi yüksekliği (araç her karede rampa/köprü yüzeyine oturur; 8 Ara "araç yolun içine çöktü")
+    let yY = NaN; const Y = this.spY;
+    if (Y && Y.length === U.length) { let lo = 0, hi = U.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (U[m] <= ss) lo = m; else hi = m - 1; }
+      const j = Math.min(U.length - 1, lo + 1), t = U[j] > U[lo] ? Math.max(0, Math.min(1, (ss - U[lo]) / (U[j] - U[lo]))) : 0; yY = Y[lo] + (Y[j] - Y[lo]) * t; }
+    return [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4, Math.atan2(dx, -dz), yY];
   }
 
   // Rota üzerinde süzülen 3B yön okları (Serkan 6 Ara 2026: "yön rotaları 3d, derinlikli, animasyonlu oklarla"): aracın önündeki

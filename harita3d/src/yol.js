@@ -48,6 +48,7 @@ export function* yolInsaAdim(ozellikler, donustur, extent, yuk, gece, seviye = '
   const cop = new Toplayici();   // zemin çizimi açıkken zemindeki yolların 3D parçaları buraya gider (kullanılmaz)
   const cizgiIsleri = [];
   const bordurIsleri = [];
+  const ayakIsleri = [];   // köprü ayakları (döngü sonunda, alttaki yollar bilinince)
   const zincir = zincirle(ozellikler);
   const katli = katliYollar(zincir, donustur, yuk, kopruIpucu);   // üst geçit yükseklikleri + yaklaşma rampaları (1 Ara 2026)
   // viraj yuvarlamada sabit kalacak noktalar: yol uçları ve iki ayrı yolun ortak noktası (kavşak) — yollar birbirinden kopmasın
@@ -175,6 +176,30 @@ export function* yolInsaAdim(ozellikler, donustur, extent, yuk, gece, seviye = '
           if (hp.length > 3) { const o2 = halkaOlcu(hp), hy = hp.map(q => yukYumusak(yuk, q[0], q[1]) + yTaban); dizin.push({ doner: true, hayalet: true, pts: hp, ham: hp, hamOrj: hp, ys: hy, zy: null, sinif, ad: p.name || p.ref || null, yariGen: Math.max(4.5, Math.min(Number.isFinite(parseInt(p.lanes, 10)) ? Math.min(4, parseInt(p.lanes, 10)) * 3.5 : 7, o2.r * 0.9)) / 2, oneway: 1, kopru: false, tunel: false }); }
         }
       } else parcalar = cizgiKirp(cizgi, extent);
+      // KURAL (8 Ara, Serkan "üst üste iki yol çizmişsin, araç çöküyor"): köprüye bağlanan uzun yol parçasının yalnız köprüye yakın
+      // ucu yükselir. Eskiden parçanın TAMAMI 3D kuruluyordu: yerdeki kısmı hem zemine boyanıyor hem de 3D kopyası (yumuşatılmış
+      // arazi yüksekliğinde) üstünde duruyordu; araç zemindekini izleyip 3D kopyanın içinde kalıyordu. Parça, yükselen kısım
+      // (rampa ≥ 0,5 m + bir komşu köşe) ve yerdeki kısımlar olarak bölünür; bölme köşesi iki parçada ortaktır (dikiş yok).
+      const ksR = !kopru && !tunel && !donerKavsak ? katli.kaynak.get(oz) : null;
+      if (ksR) {
+        const bol = [];
+        for (const parca of parcalar) {
+          const c = parca.pts, n = c.length;
+          const yuk5 = c.map((q) => rampaYuksekligi(donustur(q[0], q[1]), ksR) >= 0.5);
+          const ic = yuk5.map((v, i) => v || (i > 0 && yuk5[i - 1]) || (i < n - 1 && yuk5[i + 1]));
+          if (ic.every(Boolean) || !ic.some(Boolean)) { bol.push(parca); continue; }
+          const kosu = []; let bas = 0;
+          for (let i = 1; i <= n; i++) if (i === n || ic[i] !== ic[bas]) { kosu.push([bas, i - 1, ic[bas]]); bas = i; }
+          // yükselen koşular olduğu gibi; yerdeki koşu komşu yükselen koşuların uç köşelerini paylaşır
+          for (let k = 0; k < kosu.length; k++) {
+            let [a0, a1, yukari] = kosu[k];
+            if (!yukari) { if (k > 0) a0 -= 1; if (k < kosu.length - 1) a1 += 1; }
+            if (a1 - a0 < 1) continue;
+            bol.push({ pts: c.slice(a0, a1 + 1), basKenar: a0 === 0 && parca.basKenar, sonKenar: a1 === n - 1 && parca.sonKenar });
+          }
+        }
+        parcalar = bol;
+      }
       for (const parca of parcalar) {
         const ham0 = temizle(parca.pts.map(c => donustur(c[0], c[1])));
         if (ham0.length < 2) continue;
@@ -206,6 +231,16 @@ export function* yolInsaAdim(ozellikler, donustur, extent, yuk, gece, seviye = '
           const ks = katli.kaynak.get(oz);
           rampa = pts.map(q => rampaYuksekligi(q, ks));
           /* 6 Ara: döner kavşak halkası yaklaşma rampası olmaz; 0,6 m'yi aşmayan 'rampa' zemindir (zemine çizilir, 3B kopya üst üste binmez) */
+          // alt geçiş: rampalı kol başka köprünün altından geçiyorsa geçişte tabliyenin 5 m altında kalır (yumuşak geçiş, 60 m)
+          const ag = katli.altNokta.get(oz);
+          if (ag) for (const gp of ag) {
+            if (!(gp.H > 0)) continue;
+            const gm = donustur(gp[0], gp[1]), tavan = Math.max(0, gp.H - 5);
+            for (let i = 0; i < pts.length; i++) {
+              const d = Math.hypot(pts[i][0] - gm[0], pts[i][1] - gm[1]); if (d >= 60 || rampa[i] <= tavan) continue;
+              const w = yumus(1 - d / 60); rampa[i] = rampa[i] * (1 - w) + tavan * w;
+            }
+          }
           if (donerKavsak || rampa.every(v => v < 0.6)) rampa = null;
         }
         // Alt geçit düzlemesi (2 Ara 2026): yükseklik verisi (DEM) üst geçidin dolgusunu arazi sayar → altından geçen yol o
@@ -260,7 +295,8 @@ export function* yolInsaAdim(ozellikler, donustur, extent, yuk, gece, seviye = '
         if (!zcDuz && seviye === 'yakin' && !tunel && !kap && dolguAd !== 'rayli' && dolguAd !== 'patika' && sinif !== 'service' && sinif !== 'track' && yariGen >= 2.2)
           cizgiIsleri.push({ dizinIdx: dizin.length, kopru, p, hedefTop, pts, ys, g, sinif, yariGen, tekYon: p.oneway === 1 || p.oneway === -1 || donerKavsak, ters: p.oneway === -1, donerKavsak });
         // köprü ayakları
-        if (kopru) kopruAyaklari(top, pts, ys, yariGen, yuk);
+        // 8 Ara (Serkan "köprü bacakları yollarda"): ayaklar bütün yollar kurulduktan sonra dikilir; altındaki yolun üstüne düşen atlanır
+        if (kopru) ayakIsleri.push({ top, pts, ys, yariGen, dizinIdx: dizin.length });
         // köprü korkuluğu + tabliye yanı; yükselen rampada zemine inen dolgu duvarı
         if ((kopru || rampa) && seviye !== 'uzak') kopruYanlari(top, pts, ys, g, yariGen, rampa, kopru, yuk);
         // zy: yolun oturduğu zemin profili (arazi oyma için; rampa/köprü bölümü NaN)
@@ -297,6 +333,7 @@ export function* yolInsaAdim(ozellikler, donustur, extent, yuk, gece, seviye = '
       }
     }
   }
+  for (const a of ayakIsleri) kopruAyaklari(a.top, a.pts, a.ys, a.yariGen, yuk, (x, z, yUst, r) => altindaYol(dizin, x, z, yUst, r, a.dizinIdx));
   yield;
   // refüj açıklığı göbekleri (bölünmüş yolda karşıya geçiş/U dönüşü): asfalt açıklık + oval ada; refüj dolgusu oraya girmez
   const gobekler = seviye === 'yakin' ? gobekBul(dizin) : [];
@@ -1038,7 +1075,12 @@ export function katliYollar(zincir, donustur, yuk = null, kopruIpucu = null) {
     // köprü uçlarına bağlanan yol altından geçemez (aynı seviyede birleşir); karo pikseline yuvarlanan çizgi uçta köprüyü
     // bir piksel "kesebiliyor" → eskiden her dere köprüsü üst geçit sayılıp 6,8 m havaya kalkıyordu (Serkan 2 Ara, Beyağaç)
     const kUclar = []; for (const c of k.geometri) if (c.length) kUclar.push(c[0], c[c.length - 1]);
-    const bagli = (o) => o.geometri.some((d) => d.some((q) => kUclar.some((u) => Math.abs(u[0] - q[0]) <= 3 && Math.abs(u[1] - q[1]) <= 3)));
+    // 8 Ara: bağlantı yalnız köprü UÇLARINDA değil, köprü çizgisinin HERHANGİ bir düğümünde de olur (kol tabliyenin ortasından
+    // ayrılır). Eskiden ortadan ayrılan kol köprüyü "kesiyor" sayılıp altından geçen yol (altYol) oluyordu: eğim almıyor,
+    // düzleştirilip köprünün altında yerde çiziliyordu (Serkan "köprüden inen kavşaklar kötü").
+    const kDugum = []; for (const c of k.geometri) for (const q of c) kDugum.push(q);
+    const bagli = (o) => o.geometri.some((d) => d.some((q) => kUclar.some((u) => Math.abs(u[0] - q[0]) <= 3 && Math.abs(u[1] - q[1]) <= 3)))
+      || o.geometri.some((d) => [d[0], d[d.length - 1]].some((q) => kDugum.some((u) => Math.abs(u[0] - q[0]) <= 1 && Math.abs(u[1] - q[1]) <= 1)));
     for (const o of yollar) {
       // 8 Ara (Serkan, Tepebaşı "bu parça havada"): altından TÜNEL/alt geçit geçen köprü zemin hizasındadır, yükseltilmez
       if (o === k || o.ozellikler.class === 'track' || o.ozellikler.brunnel === 'tunnel' || +o.ozellikler.layer < 0 || bagli(o)) continue;
@@ -1070,8 +1112,8 @@ export function katliYollar(zincir, donustur, yuk = null, kopruIpucu = null) {
       gerek = Math.max(gerek, kat * KAT_YUK - bosluk);
     }
     const ust = gerek >= 1.5;
-    if (ust) for (const [o, n] of adaylar) { altYollar.add(o); const l = altNokta.get(o) || []; l.push(n.p); altNokta.set(o, l); }
     const H = ust ? Math.min(kat * KAT_YUK, gerek) : 0;
+    if (ust) for (const [o, n] of adaylar) { altYollar.add(o); const l = altNokta.get(o) || []; const gp = n.p.slice(); gp.H = H; l.push(gp); altNokta.set(o, l); }
     kopruH.set(k, H);
     if (H > 0) for (const c of k.geometri) for (const q of [c[0], c[c.length - 1]]) { const a = anahtar(q), e = uclar.get(a); if (!e || e.H < H) uclar.set(a, { H, m: donustur(q[0], q[1]) }); }
   }
@@ -1111,11 +1153,37 @@ export function katliYollar(zincir, donustur, yuk = null, kopruIpucu = null) {
       if (kopruSay >= 2) uclar.delete(a);
     }
   }
+  // KURAL (8 Ara, Serkan "köprüye çıkan eğim eksik, köprüden inen kavşaklar kötü"): bağlantı yolu (rampa, kol) çoğu zaman
+  // köprünün UCUNA değil ORTASINDAKİ bir düğüme bağlanır (OSM yolu kavşakta bölmez). Eskiden yalnız köprü uçları rampa
+  // kaynağıydı → tabliyenin ortasından ayrılan kol yerde kalıyor, köprünün altında çiziliyordu. Ucu yükseltilmiş bir köprünün
+  // herhangi bir parçasına (±2 px) değen köprü olmayan yol da o noktada tabliye yüksekliğiyle rampa kaynağı alır.
+  {
+    const parcalar = [];
+    // yalnız köprünün DÜĞÜMLERİ (OSM ortak düğüm = gerçek bağlantı). Çizgi üstü yakınlık yetmez: köprünün altındaki yer
+    // kavşağında biten yol da tabliye çizgisine değer görünür ve yanlışlıkla tabliyeye kaldırılıyordu (8 Ara: üst üste iki yol)
+    for (const k of kopruler) { const H = kopruH.get(k) || 0; if (H <= 0) continue; for (const c of k.geometri) for (const q of c) parcalar.push([q, q, H]); }
+    if (parcalar.length) for (const o of yollar) {
+      if (o.ozellikler.brunnel === 'bridge' || o.ozellikler.brunnel === 'tunnel') continue;
+      for (const c of o.geometri) for (const q of [c[0], c[c.length - 1]]) {
+        const a = anahtar(q); if (uclar.has(a)) continue;
+        let H = 0;
+        for (const [p0, p1, h] of parcalar) {
+          const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l2 = dx * dx + dz * dz;
+          const t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - p0[0]) * dx + (q[1] - p0[1]) * dz) / l2)) : 0;
+          if (Math.hypot(p0[0] + dx * t - q[0], p0[1] + dz * t - q[1]) <= 1 && h > H) H = h;
+        }
+        if (H > 0) uclar.set(a, { H, m: donustur(q[0], q[1]) });
+      }
+    }
+  }
   let dalga = uclar;
   for (let adim = 0; adim < 3 && dalga.size; adim++) {
     const yeni = new Map();
     for (const o of yollar) {
-      if (o.ozellikler.brunnel === 'bridge' || o.ozellikler.brunnel === 'tunnel' || altYollar.has(o)) continue;
+      // başka bir köprünün altından geçen yol (altYol) yalnız köprüye DOĞRUDAN bağlıysa (adım 0: kavşak kolu tabliyeden iner)
+      // eğim alır; bağlantı yolu üzerinden yayılan rampa almaz (2 Ara: D685 bağlantı yolu yüzünden yükseliyordu). Geçiş
+      // noktasında yükseklik üstteki tabliyenin altında boşluk kalacak şekilde kırpılır (yolInsaAdim).
+      if (o.ozellikler.brunnel === 'bridge' || o.ozellikler.brunnel === 'tunnel' || (adim > 0 && altYollar.has(o))) continue;
       for (const c of o.geometri) for (const [uc, obur] of [[c[0], c[c.length - 1]], [c[c.length - 1], c[0]]]) {
         const e = dalga.get(anahtar(uc)); if (!e) continue;
         const l = kaynak.get(o) || []; if (l.includes(e)) continue;
@@ -1129,7 +1197,7 @@ export function katliYollar(zincir, donustur, yuk = null, kopruIpucu = null) {
   // yükseltilmiş köprü uçları ipucu haritasına; yeni eklenenler bildirilir (komşu karo eskiyse yeniden kurulur)
   const yeni = [];
   if (kopruIpucu) for (const [k, H] of kopruH) { if (H <= 0) continue; for (const c of k.geometri) for (const q of [c[0], c[c.length - 1]]) { const a = ipucuAnahtar(donustur(q[0], q[1])); if ((kopruIpucu.get(a) || 0) < H) { kopruIpucu.set(a, H); yeni.push(a); } } }
-  return { kopruH, kaynak, altNokta, yeni };
+  return { kopruH, kaynak, altNokta, yeni, altYollar };
 }
 // Köprü: iki yanda 0,9 m korkuluk + 1,2 m tabliye yanı; yükselen rampa: yol kenarından zemine dolgu duvarı
 function kopruYanlari(top, pts, ys, g, yariGen, ek, kopru, yuk) {
@@ -1153,7 +1221,23 @@ function kopruYanlari(top, pts, ys, g, yariGen, ek, kopru, yuk) {
 }
 
 // Köprü ayakları: her ~30 m, araziden tabliyeye sekizgen prizma
-function kopruAyaklari(top, pts, ys, yariGen, yuk) {
+// (x,z) çevresinde (r + yol yarı genişliği + 1,5 m) tabliyenin en az 2 m altında kalan bir yol yüzeyi var mı (ayak oraya dikilmez)
+function altindaYol(dizin, x, z, yUst, r, haric) {
+  for (let k = 0; k < dizin.length; k++) {
+    const y = dizin[k]; if (k === haric || y.tunel || !y.pts) continue;
+    const p = y.pts, w = y.yariGen + r + 1.5;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i];
+      if (Math.min(a[0], b[0]) - w > x || Math.max(a[0], b[0]) + w < x || Math.min(a[1], b[1]) - w > z || Math.max(a[1], b[1]) + w < z) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)) : 0;
+      if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) > w) continue;
+      const yy = y.ys ? y.ys[i - 1] + (y.ys[i] - y.ys[i - 1]) * t : -Infinity;
+      if (yy < yUst - 2) return true;
+    }
+  }
+  return false;
+}
+function kopruAyaklari(top, pts, ys, yariGen, yuk, engel = null) {
   const rol = rolNo('kopruAyak');
   let s = 15, uz = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -1163,6 +1247,7 @@ function kopruAyaklari(top, pts, ys, yariGen, yuk) {
       const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, yUst = ys[i - 1] + (ys[i] - ys[i - 1]) * t - 0.1;
       const yAlt = yuk(x, z) - 1;
       const r = Math.max(0.6, yariGen * 0.35);
+      if (engel && engel(x, z, yUst, r)) { s += 6; continue; }   // altta yol var: ayak 6 m kaydırılarak yeniden denenir
       const ilk = top.n;
       for (let k = 0; k < 8; k++) { const aci = k / 8 * Math.PI * 2; top.tepe(x + Math.cos(aci) * r, yAlt, z + Math.sin(aci) * r, rol); top.tepe(x + Math.cos(aci) * r, yUst, z + Math.sin(aci) * r, rol); }
       for (let k = 0; k < 8; k++) { const a0 = ilk + k * 2, b0 = ilk + ((k + 1) % 8) * 2; top.dortgen(a0, b0, b0 + 1, a0 + 1); }
@@ -1204,7 +1289,7 @@ function yeniYolMalzeme() {
       // kalan köprü/viyadük tabliyesi (binalardaki gibi) açılır → alt yoldaki araç ve rota görünür; üstteki yol kesilmez, delinir.
       sh.uniforms.uYKam = { value: binaSaydam.kam }; sh.uniforms.uYArac = { value: binaSaydam.arac }; sh.uniforms.uYYari = binaSaydam.yari;
       sh.vertexShader = 'attribute float solgun;\nvarying float vSolgun;\nvarying vec3 vYolDunya;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSolgun = solgun;\nvYolDunya = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'uniform vec3 uSolgunRenk;\nuniform vec3 uYKam; uniform vec3 uYArac; uniform float uYYari;\nvarying float vSolgun;\nvarying vec3 vYolDunya;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSolgunRenk, vSolgun * 0.65);\nif (vYolDunya.y > uYArac.y + 2.5) { vec3 a = uYArac + vec3(0.0, 1.0, 0.0), d = uYKam - a; float t = clamp(dot(vYolDunya - a, d) / max(1.0, dot(d, d)), 0.0, 1.0); if (t > 0.0 && t < 0.98 && distance(vYolDunya, a + d * t) < max(uYYari * 1.3, 28.0)) discard; }');
+      sh.fragmentShader = 'uniform vec3 uSolgunRenk;\nuniform vec3 uYKam; uniform vec3 uYArac; uniform float uYYari;\nvarying float vSolgun;\nvarying vec3 vYolDunya;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSolgunRenk, vSolgun * 0.65);\nif (vYolDunya.y > uYArac.y + 3.5 && vYolDunya.y < uYKam.y) { vec3 a = uYArac + vec3(0.0, 1.0, 0.0), d = uYKam - a; float t = clamp(dot(vYolDunya - a, d) / max(1.0, dot(d, d)), 0.0, 1.0); if (t > 0.0 && t < 0.98 && distance(vYolDunya, a + d * t) < max(uYYari * 1.3, mix(9.0, 20.0, t))) discard; }');
     };    yolDokusuEkle(_malzeme);
   }
   return _malzeme;

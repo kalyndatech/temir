@@ -19,7 +19,7 @@ const sec = process.argv[2]; let kotuT = 0;
 for (const [ad, la, lo] of SEHIR) {
   if (sec && !ad.includes(sec)) continue;
   const [x0, y0] = karoNo(la, lo, Z);
-  const kenar = new Map(); let ic = 0, sinir = 0, kopru = 0, yuksek = 0;
+  const kenar = new Map(); let ic = 0, sinir = 0, kopru = 0, yuksek = 0, rampaSay = 0, rampaYok = 0;
   const ipucu = new Map(), karolar = [];
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
     const x = x0 + dx, y = y0 + dy;
@@ -33,8 +33,21 @@ for (const [ad, la, lo] of SEHIR) {
     const ext = L.extent || E, o = 1 / ext;
     const donustur = (px, py) => [(x + px * o) * 40000, (y + py * o) * 40000];   // küresel ölçek (karo 40 km birimi; kıyas için yeter)
     const zincir = zincirle(L.ozellikler);
-    const { kopruH } = katliYollar(zincir, donustur, null, ipucu);
+    const { kopruH, kaynak } = katliYollar(zincir, donustur, null, ipucu);
     if (!son) continue;
+    // rampa: yükseltilmiş köprüye (ucuna ya da ortasına) değen köprü olmayan yol eğim kaynağı almış mı?
+    {
+      const P = []; for (const [k, H] of kopruH) if (H > 0) for (const c of k.geometri) for (const q of c) P.push([q, q]);
+      for (const o of zincir) {
+        if (o.tur !== 2 || o.ozellikler.brunnel || !['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'].includes(o.ozellikler.class)) continue;
+        let deger = false;
+        for (const c of o.geometri) for (const q of [c[0], c[c.length - 1]]) for (const [p0, p1] of P) {
+          const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l2 = dx * dx + dz * dz, t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - p0[0]) * dx + (q[1] - p0[1]) * dz) / l2)) : 0;
+          if (Math.hypot(p0[0] + dx * t - q[0], p0[1] + dz * t - q[1]) <= 1) deger = true;
+        }
+        if (deger) { rampaSay++; if (!kaynak.has(o)) rampaYok++; }
+      }
+    }
     const uclar = [];
     for (const [k, H] of kopruH) { kopru++; if (H > 0) yuksek++; for (const c of k.geometri) for (const q of [c[0], c[c.length - 1]]) uclar.push({ q, H, k }); }
     for (let i = 0; i < uclar.length; i++) for (let j = i + 1; j < uclar.length; j++) {
@@ -48,8 +61,8 @@ for (const [ad, la, lo] of SEHIR) {
     }
   }
   for (const l of kenar.values()) { const t = new Set(l.map((e) => e.t)); if (t.size < 2) continue; const hs = l.map((e) => e.H); if (Math.max(...hs) - Math.min(...hs) > 0.5) sinir++; }
-  const iyi = ic === 0 && sinir === 0; if (!iyi) kotuT++;
-  console.log(ad.padEnd(24), iyi ? 'TAMAM' : 'HATA ', `köprü ${kopru} (yüksek ${yuksek})  iç kopukluk ${ic}  karo dikişi ${sinir}`);
+  const iyi = ic === 0 && sinir === 0 && rampaYok === 0; if (!iyi) kotuT++;
+  console.log(ad.padEnd(24), iyi ? 'TAMAM' : 'HATA ', `köprü ${kopru} (yüksek ${yuksek})  iç kopukluk ${ic}  karo dikişi ${sinir}  rampa ${rampaSay - rampaYok}/${rampaSay}`);
 }
 console.log(kotuT ? `\n${kotuT} şehir HATALI` : '\nTüm şehirler temiz');
 process.exit(kotuT ? 1 : 0);

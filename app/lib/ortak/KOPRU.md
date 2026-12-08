@@ -83,5 +83,5 @@ Flutter → JS: `window.KD.<fonksiyon>(json)` çağrıları (runJavaScript).
 - `KD.ayarla({radar: true|false})`: RainViewer radar verisi (yalnız veri; resim 2D haritada Flutter karo katmanı). Açıkken motor 15 sn'de bir
   `{t:'radar', enYakinKm, yonDeg (0 = kuzey), egilim: 'yaklasiyor'|'uzaklasiyor'|'sabit'|null, siddet, zaman}` gönderir; araca 60 km içindeki
   gerçek yağış hücreleri 3D yağış sütunu olarak çizilir. Kapalıyken istek atılmaz.
-- `KD.ayarla({pilTasarruf: true})`: sürüşte kare tavanı 20/sn. Ayardan bağımsız: araç dururken, dokunma yokken ve karo kuyruğu boşken 10 kare/sn.
+- `KD.ayarla({pilTasarruf: true})`: sürüşte kare tavanı 20/sn (dokunurken 30), piksel oranı ≤1,25, parlama/AO kapalı, gölge 6 karede bir. Flutter pil ≤%20 ve şarjda değilken bunu kendiliğinden açar. Tasarruf kapalıyken de sürüşte tavan 30/sn; 60 yalnız dokunurken ve serbest/sinematik kamerada. Ayardan bağımsız: araç dururken, dokunma yokken ve karo kuyruğu boşken 10 kare/sn.
 - Harita sekmesi görünmüyorken Flutter `KD.dur()` çağırır (haritaSekmesiAcik).

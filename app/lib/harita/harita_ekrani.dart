@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../hesap/hesap_servisi.dart' show kKapiAtla;
 import 'dart:async';
+import 'package:battery_plus/battery_plus.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -88,6 +89,21 @@ class _HaritaEkraniState extends State<HaritaEkrani> with WidgetsBindingObserver
   bool _ilkKonum = true;
   bool _konumGecikti = false;   // 20 sn içinde konum gelmedi
   Timer? _konumZaman;
+  // 8 Ara (Serkan "daha iyi pil optimizasyonu"): pil %20 ve altına inip şarjda değilken pil tasarrufu kendiliğinden açılır
+  // (kullanıcının kendi ayarı değişmez; şarja takılınca ya da %25'i geçince kapanır). Dakikada bir yoklanır.
+  final Battery _batarya = Battery();
+  Timer? _pilZaman;
+  bool _dusukPil = false;
+  bool get _pilEtkin => _pil || _dusukPil;
+  Future<void> _pilYokla() async {
+    try {
+      final seviye = await _batarya.batteryLevel;
+      final durum = await _batarya.batteryState;
+      final sarjda = durum == BatteryState.charging || durum == BatteryState.full || durum == BatteryState.connectedNotCharging;
+      final yeni = !sarjda && (seviye <= 20 || (_dusukPil && seviye < 25));
+      if (yeni != _dusukPil) { _dusukPil = yeni; if (_motorHazir) _kd('ayarla', {'pilTasarruf': _pilEtkin}); }
+    } catch (_) {}
+  }
   Arac? _arac;
 
   // hedef / rota
@@ -173,6 +189,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> with WidgetsBindingObserver
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pilZaman?.cancel();
     DashcamServisi.instance.trafik.removeListener(_trafikGeldi);
     AracDeposu.instance.aktif.removeListener(_aracDegisti);
     temaKipi.removeListener(_temaDegisti);
@@ -227,7 +244,9 @@ class _HaritaEkraniState extends State<HaritaEkrani> with WidgetsBindingObserver
         _kd('ayarla', {'karoUrl': 'https://tiles.openfreemap.org/planet', 'binalar': true, 'agaclar': true, 'dil': _dil, 'birim': 'km', 'gece': _gece, 'karoSekli': 'openfreemap', 'uydu': _uydu, 'havaEfekt': _havaEfekt, 'kalite': _grafik, 'palet': _palet, 'binaKose': _binaKose, 'binaOpak': _binaOpak, 'binaRenk': _binaRenk, 'bulut3d': _bulut3d});
         _kameraUygula();
         _kd('imlec', _imlec);
-        _kd('ayarla', {'radar': _radar, 'pilTasarruf': _pil});
+        _kd('ayarla', {'radar': _radar, 'pilTasarruf': _pilEtkin});
+        _pilZaman ??= Timer.periodic(const Duration(minutes: 1), (_) => _pilYokla());
+        unawaited(_pilYokla());
         NoktaVerisi.instance.sifirla();
         unawaited(_noktalariGonder());
         _kd('ayarla', {'ustBosluk': _ustBosluk, 'altBosluk': _altBosluk});
@@ -638,7 +657,8 @@ class _HaritaEkraniState extends State<HaritaEkrani> with WidgetsBindingObserver
     _nav.simulasyonBaslat(hizKmh: const int.fromEnvironment('TEST_HIZ', defaultValue: 70).toDouble());
     // TEST_KIP=arac,surucu,teker,yan → kameralar 12 sn'de bir sırayla (simülatörde kamera doğrulaması)
     const kipler = String.fromEnvironment('TEST_KIP');
-    if (kipler.isNotEmpty) { final l = kipler.split(','); var i = 0; _kipSec(l[0]); Timer.periodic(const Duration(seconds: 12), (t) { if (!mounted || !_nav.aktif) { t.cancel(); return; } i++; _kipSec(l[i % l.length]); }); }
+    const testYakin = int.fromEnvironment('TEST_YAKIN');   // TEST_YAKIN=n → her kipte n kez uzaklaştır (tanıtım görüntüleri)
+    if (kipler.isNotEmpty) { final l = kipler.split(','); var i = 0; _kipSec(l[0]); if (testYakin > 0) _kd('yakinlastir', -testYakin); Timer.periodic(const Duration(seconds: 12), (t) { if (!mounted || !_nav.aktif) { t.cancel(); return; } i++; _kipSec(l[i % l.length]); if (testYakin > 0) _kd('yakinlastir', -testYakin); }); }
     if (mounted) setState(() {});
   }
 
@@ -1314,7 +1334,7 @@ class _HaritaEkraniState extends State<HaritaEkrani> with WidgetsBindingObserver
           isThreeLine: true, value: SesliYonlendirme.instance.noralSes.value, activeThumbColor: kVurgu,
           onChanged: (v) => unawaited(SesliYonlendirme.instance.noralSesAyarla(v)))),
       SwitchListTile(secondary: Icon(Icons.battery_saver, color: kVurgu), title: Text(s['hava_cl_pil']!), subtitle: Text(s['hava_cl_pil_alt']!), value: _pil, activeThumbColor: kVurgu,
-          onChanged: (v) { Navigator.pop(c); setState(() => _pil = v); _kd('ayarla', {'pilTasarruf': v}); _tercihKaydet(); }),
+          onChanged: (v) { Navigator.pop(c); setState(() => _pil = v); _kd('ayarla', {'pilTasarruf': _pilEtkin}); _tercihKaydet(); }),
       ListTile(leading: Icon(Icons.apartment, color: kVurgu), title: Text(s['har_bina_ayar']!), subtitle: Text('${_binaKose.round()} m · ${s['bina_renk_$_binaRenk']}'),
           trailing: Icon(Icons.chevron_right, color: kGriYazi), onTap: () { Navigator.pop(c); _binaAyarlari(c); }),
       // araç modeli seçimi (2 Ara 2026): sedan, SUV, hatchback, spor sedan, minibüs, kamyonet, taksi ya da süzülen ok

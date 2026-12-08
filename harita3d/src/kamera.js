@@ -174,7 +174,7 @@ export class Kamera {
       // dururken araç çevresinde yavaş yörünge; hareket halinde arkadan hafif yana kaymış takip
       this._sinAci = (this._sinAci || 0) + dt * (this.hiz < 3 ? 0.18 : 0.04);
       const heli = k === 'helikopter';   // helikopter: yüksekten geniş, yavaş tur
-      const d = (heli ? 95 : 20) * (heli ? Math.max(0.5, Math.min(3, this.yakin)) : 1), yk = heli ? d * 0.62 : 9;
+      const d = (heli ? 95 : 20) * (heli ? Math.max(0.5, Math.min(8, this.yakin)) : 1)   /* 8 Ara: helikopterde şehir manzarasına kadar uzaklaşır */, yk = heli ? d * 0.62 : 9;
       const a = this.yon + Math.PI + this._sinAci;
       istPoz = new THREE.Vector3(this.hedef.x + Math.sin(a) * d, this.hedef.y + yk, this.hedef.z - Math.cos(a) * d);
       istYaw = Math.atan2(this.hedef.x - istPoz.x, -(this.hedef.z - istPoz.z));

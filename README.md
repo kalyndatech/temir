@@ -3,10 +3,28 @@
 Temir is a free, open-source 3D turn-by-turn navigation app for iOS and Android, built by **Kalynda Tech**.
 Roads, lanes and the route are painted onto the terrain; buildings, trees and bridges are real 3D from OpenStreetMap.
 
-![Temir](docs/ekran/temir-1.png)
+![Temir — Beyoğlu from above / Beyoğlu havadan](docs/ekran/temir-havadan-1-menekse.jpg)
 
 **Türkçe:** Temir, Kalynda Tech'in geliştirdiği ücretsiz ve açık kaynak 3D navigasyon uygulamasıdır (iOS + Android).
 Herkes kodu kullanabilir, değiştirebilir ve geliştirebilir (MIT lisansı). Katkılarınızı bekliyoruz.
+
+## Themes / Temalar
+
+Istanbul, Beyoğlu – Taksim from the helicopter and drone cameras. / İstanbul, Beyoğlu – Taksim; helikopter ve drone kamerası.
+
+| Menekşe · helicopter | Menekşe · drone | Menekşe · city |
+|---|---|---|
+| ![Menekşe helikopter](docs/ekran/temir-havadan-1-menekse.jpg) | ![Menekşe drone](docs/ekran/temir-drone-menekse.jpg) | ![Menekşe şehir](docs/ekran/temir-havadan-2-menekse.jpg) |
+
+| Lacivert · helicopter | Lacivert · drone | Lacivert · city |
+|---|---|---|
+| ![Lacivert helikopter](docs/ekran/temir-havadan-3-lacivert.jpg) | ![Lacivert drone](docs/ekran/temir-drone-lacivert.jpg) | ![Lacivert şehir](docs/ekran/temir-havadan-4-lacivert.jpg) |
+
+### Menus / Menüler
+
+| Camera modes / Kamera kipleri | Map view, quality, weather / Harita görünümü, kalite, hava |
+|---|---|
+| ![Kamera kipleri](docs/ekran/temir-menu-kamera.jpg) | ![Ayarlar](docs/ekran/temir-menu-ayarlar.jpg) |
 
 ## What is inside
 
